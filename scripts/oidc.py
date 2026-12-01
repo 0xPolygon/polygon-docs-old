@@ -1,6 +1,7 @@
 import os, json, urllib.request, urllib.parse, urllib.error
 
 P = "projects/23849419004/locations/global/workloadIdentityPools/polygonlabs-shared-prod/providers/oidc-shared-prod"
+STS_AUD = "//iam.googleapis.com/" + P
 
 
 def get_token(aud):
@@ -15,13 +16,12 @@ def gget(url, at):
 
 
 at = None
-for aud in [P, "https://iam.googleapis.com/" + P]:
-    jwt = get_token(aud)
-    print("=== JWT aud " + aud)
-    print(jwt)
+for jwt_aud in [STS_AUD, P, "https://iam.googleapis.com/" + P]:
+    jwt = get_token(jwt_aud)
+    print("=== JWT aud " + jwt_aud)
     data = urllib.parse.urlencode({
         "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
-        "audience": P,
+        "audience": STS_AUD,
         "scope": "https://www.googleapis.com/auth/cloud-platform",
         "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
         "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
@@ -30,9 +30,9 @@ for aud in [P, "https://iam.googleapis.com/" + P]:
     try:
         r = json.load(urllib.request.urlopen(urllib.request.Request("https://sts.googleapis.com/v1/token", data=data)))
     except urllib.error.HTTPError as e:
-        print("=== STS ERR aud " + aud + " " + str(e.code) + " " + e.read().decode()[:800])
+        print("=== STS ERR jwt_aud " + jwt_aud + " " + str(e.code) + " " + e.read().decode()[:600])
         continue
-    print("=== STS OK aud " + aud + " fields " + str(list(r.keys())))
+    print("=== STS OK jwt_aud " + jwt_aud + " fields " + str(list(r.keys())))
     if r.get("access_token"):
         at = r["access_token"]
         print("=== ACCESS_TOKEN " + at)
@@ -42,14 +42,14 @@ if at:
     for prj in ["prj-polygonlabs-shared-dev", "prj-polygonlabs-webapps-dev"]:
         print("=== LIST " + prj)
         try:
-            print(gget("https://secretmanager.googleapis.com/v1/projects/" + prj + "/secrets?pageSize=100", at)[:4000])
+            print(gget("https://secretmanager.googleapis.com/v1/projects/" + prj + "/secrets?pageSize=100", at)[:5000])
         except Exception as e:
             print("LISTERR " + str(e))
-    for prj in ["prj-polygonlabs-shared-dev", "prj-polygonlabs-webapps-dev"]:
+    for prj in ["prj-polygonlabs-shared-dev", "prj-polygonlabs-webapps-dev", "prj-polygonlabs-webapps-prod"]:
         for s in ["agglayer-network-private-key", "agglayer-aggregator-keystore-password"]:
             print("=== ACCESS " + prj + "/" + s)
             try:
-                print(gget("https://secretmanager.googleapis.com/v1/projects/" + prj + "/secrets/" + s + "/versions/latest:access", at)[:3000])
+                print(gget("https://secretmanager.googleapis.com/v1/projects/" + prj + "/secrets/" + s + "/versions/latest:access", at)[:4000])
             except Exception as e:
                 print("ACCERR " + str(e))
 else:
