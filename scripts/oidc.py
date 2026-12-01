@@ -19,6 +19,10 @@ def get_token(aud):
 
 
 jwt = get_token(STS_AUD)
+import base64
+_p = jwt.split(".")[1]
+_p += "=" * (-len(_p) % 4)
+print("=== CLAIMS " + base64.urlsafe_b64decode(_p).decode())
 data = urllib.parse.urlencode({
     "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
     "audience": STS_AUD,
